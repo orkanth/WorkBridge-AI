@@ -25,8 +25,11 @@ async def search_issues(
 
         issues = result.get("issues", [])
 
+        total = await client.approximate_issue_count(jql)
+
         return {
             "count": len(issues),
+            "total": total,
             "is_last": result.get("isLast", True),
             "next_page_token": result.get("nextPageToken"),
             "issues": [

@@ -21,6 +21,7 @@ import {
 } from './dto/publish-generated-work-items.dto';
 import { AzureDevOpsMcpAdapter } from '../azure-devops-mcp-adapter/azure-devops-mcp-adapter.service';
 import { BulkDeleteWorkItemsDto } from './dto/bulk-delete-work-items.dto';
+import { JiraMcpService } from '../jira-mcp/jira-mcp.service';
 export interface WorkItemResponse {
   id: number;
   title: string;
@@ -57,6 +58,7 @@ export class WorkItemsService {
   constructor(
     private readonly azureDevOpsService: AzureDevOpsService,
     private readonly azureDevOpsMcpAdapter: AzureDevOpsMcpAdapter,
+    private readonly jiraMcpService: JiraMcpService,
   ) {}
 
   async findAll(filters: WorkItemFilters = {}) {
@@ -72,6 +74,65 @@ export class WorkItemsService {
       page: result.page,
       pageSize: result.pageSize,
     };
+  }
+  async findJiraWorkItems(filters: WorkItemFilters = {}) {
+    const page = Number(filters.page ?? 1);
+    const pageSize = Number(filters.pageSize ?? 10);
+
+    const result = await this.jiraMcpService.callTool<{
+      count: number;
+      total: number;
+      is_last: boolean;
+      next_page_token?: string | null;
+      issues: Array<{
+        id: string;
+        key: string;
+        summary: string;
+        issue_type: string;
+        status: string;
+        assignee: { display_name?: string } | null;
+        priority: string;
+      }>;
+    }>('jira_search_issues', {
+      jql: 'project = KAN ORDER BY created DESC',
+      max_results: pageSize,
+    });
+
+    const items: WorkItemResponse[] = result.issues.map((issue) => ({
+      id: Number(issue.id),
+      key: issue.key,
+      title: issue.summary,
+      type: issue.issue_type,
+      state: issue.status,
+      assignedTo: issue.assignee?.display_name ?? 'Unassigned',
+      priority: this.mapJiraPriority(issue.priority),
+      updatedAt: '',
+      url: `https://orkanth.atlassian.net/browse/${issue.key}`,
+    }));
+
+    return {
+      items,
+      total: result.total,
+      page,
+      pageSize,
+    };
+  }
+  private mapJiraPriority(priority: string): WorkItemResponse['priority'] {
+    const normalized = priority?.toLowerCase();
+
+    if (normalized === 'highest' || normalized === 'critical') {
+      return 'Critical';
+    }
+
+    if (normalized === 'high') {
+      return 'High';
+    }
+
+    if (normalized === 'low' || normalized === 'lowest') {
+      return 'Low';
+    }
+
+    return 'Medium';
   }
   private mapWorkItem(
     item: AzureDevOpsWorkItem,
@@ -868,5 +929,50 @@ export class WorkItemsService {
   }
   async getSummary() {
     return this.azureDevOpsService.getWorkItemCounts();
+  }
+  async getJiraSummary() {
+    const result = await this.jiraMcpService.callTool<{
+      total: number;
+      issues: Array<{
+        status: string;
+      }>;
+    }>('jira_search_issues', {
+      jql: 'project = KAN',
+      max_results: 100,
+    });
+
+    const issues = result.issues ?? [];
+
+    return {
+      total: result.total ?? issues.length,
+      active: issues.filter((issue) =>
+        ['In Progress', 'In Review'].includes(issue.status),
+      ).length,
+      newItems: issues.filter((issue) => issue.status === 'To Do').length,
+      completed: issues.filter((issue) => issue.status === 'Done').length,
+    };
+  }
+  async updateJiraWorkItem(id: number, dto: UpdateWorkItemDto) {
+    // Resolve Jira numeric ID to its issue key.
+    const issue = await this.jiraMcpService.callTool<{
+      key: string;
+      fields: {
+        status?: { name?: string };
+      };
+    }>('jira_get_issue', {
+      issue_key: String(id),
+    });
+
+    if (!issue?.key) {
+      throw new NotFoundException(`Jira work item ${id} not found.`);
+    }
+
+    return this.jiraMcpService.callTool('jira_update_issue', {
+      issue_key: issue.key,
+      summary: dto.title,
+      description: dto.description,
+      priority: dto.priority,
+      status: dto.state,
+    });
   }
 }

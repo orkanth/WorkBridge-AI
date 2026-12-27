@@ -68,6 +68,16 @@ class JiraClient:
 
         return response.json()
 
+    async def approximate_issue_count(self, jql: str) -> int:
+        response = await self.client.post(
+            "/rest/api/3/search/approximate-count",
+            json={"jql": jql},
+        )
+        response.raise_for_status()
+
+        result = response.json()
+        return result.get("count", 0)
+
     async def search_issues(
         self,
         jql: str,

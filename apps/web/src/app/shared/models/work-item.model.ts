@@ -11,6 +11,7 @@ export type WorkItemPriority = 'Low' | 'Medium' | 'High';
 
 export interface WorkItem {
   id: number;
+  key?: string; 
   type: WorkItemType;
   title: string;
   description?: string;

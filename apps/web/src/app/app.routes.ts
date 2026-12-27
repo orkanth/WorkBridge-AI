@@ -29,9 +29,8 @@ export const appRoutes: Routes = [
       },
       {
         path: 'work-items',
-        canActivate: [providerGuard],
+        title: 'WorkBridge AI | Work Items',
         data: {
-          provider: 'azure-devops',
           pageTitle: 'Work Items',
         },
         loadComponent: () =>

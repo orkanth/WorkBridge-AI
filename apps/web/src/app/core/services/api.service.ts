@@ -122,6 +122,12 @@ export interface JiraProject {
   project_type_key?: string;
   description?: string | null;
 }
+export interface WorkItemSummary {
+  total: number;
+  active: number;
+  newItems: number;
+  completed: number;
+}
 @Injectable({
   providedIn: 'root',
 })
@@ -129,7 +135,30 @@ export class ApiService {
   private readonly http = inject(HttpClient);
 
   private readonly baseUrl = environment.apiBaseUrl.replace(/\/+$/, '');
+    private getSelectedProvider(): string {
+  try {
+    const currentUser = JSON.parse(
+      sessionStorage.getItem('current_user') ?? 'null',
+    );
 
+    console.log('[Provider Debug] Current user:', currentUser);
+    console.log('[Provider Debug] Role:', currentUser?.role);
+    console.log('[Provider Debug] Providers:', currentUser?.providers);
+
+    if (currentUser?.role?.toLowerCase() === 'admin') {
+      return sessionStorage.getItem('selected_provider') ?? 'azure-devops';
+    }
+
+    const provider = currentUser?.providers?.[0] ?? 'azure-devops';
+
+    console.log('[Provider Debug] Selected provider:', provider);
+
+    return provider;
+  } catch (error) {
+    console.error('[Provider Debug] Error:', error);
+    return 'azure-devops';
+  }
+}
   getHealth(): Observable<ApiHealth> {
     return this.http.get<ApiHealth>(`${this.baseUrl}/health`);
   }
@@ -146,7 +175,8 @@ export class ApiService {
       .set('pageSize', query.pageSize)
       .set('sortBy', query.sortBy ?? 'id')
       .set('sortOrder', query.sortOrder ?? 'DESC');
-
+    
+    params = params.set('provider', this.getSelectedProvider());
     if (query.search?.trim()) {
       params = params.set('search', query.search.trim());
     }
@@ -158,7 +188,6 @@ export class ApiService {
     if (query.state) {
       params = params.set('state', query.state);
     }
-
     return this.http.get<ApiWorkItemsPage>(`${this.baseUrl}/work-items`, {
       params,
     });
@@ -192,11 +221,17 @@ export class ApiService {
     );
   }
 
-  getWorkItemSummary(): Observable<ApiWorkItemSummary> {
-    return this.http.get<ApiWorkItemSummary>(
-      `${this.baseUrl}/work-items/summary`,
-    );
-  }
+getWorkItemSummary(): Observable<ApiWorkItemSummary> {
+  const params = new HttpParams().set(
+    'provider',
+    this.getSelectedProvider(),
+  );
+
+  return this.http.get<ApiWorkItemSummary>(
+    `${this.baseUrl}/work-items/summary`,
+    { params },
+  );
+}
 
   getDocuments(projectId: string): Observable<ApiDocument[]> {
     const params = new HttpParams().set('project_id', projectId);

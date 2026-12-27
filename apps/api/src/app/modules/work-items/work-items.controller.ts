@@ -8,6 +8,8 @@ import {
   Patch,
   Post,
   Query,
+   Req,
+  ForbiddenException,
 } from '@nestjs/common';
 
 import { CreateWorkItemDto } from './dto/create-work-item.dto';
@@ -16,18 +18,25 @@ import { AssignWorkItemDto } from './dto/assign-work-item.dto';
 import { DeleteWorkItemDto } from './dto/delete-work-item.dto';
 import { WorkItemsService } from './work-items.service';
 import { PublishEpicDto } from './dto/publish-work-items.dto';
-import { WorkItemFiltersDto } from './dto/work-item-filters.dto';
-import { PublishGeneratedWorkItemsDto } from './dto/publish-generated-work-items.dto';
+import { WorkItemFiltersDto } from './dto/work-item-filters.dto'; 
 
 import { AzureDevOpsMcpAdapter } from '../azure-devops-mcp-adapter/azure-devops-mcp-adapter.service';
 import { AzureDevOpsMcpService } from '../azure-devops-mcp/azure-devops-mcp.service';
 import { BulkDeleteWorkItemsDto } from './dto/bulk-delete-work-items.dto';
 import { UseGuards } from '@nestjs/common';
 import { ProviderGuard } from '../auth/guards/provider.guard';
-import { RequireProvider } from '../auth/decorators/require-provider.decorator';
+ 
+import type { Request } from 'express';
+interface AuthenticatedRequest extends Request {
+  user: {
+    id: number;
+    role: string;
+    providers: string[];
+  };
+}
+
 @Controller('work-items')
-@UseGuards(ProviderGuard)
-@RequireProvider('azure-devops') 
+@UseGuards(ProviderGuard) 
 export class WorkItemsController {
   constructor(
     private readonly workItemsService: WorkItemsService,
@@ -36,9 +45,35 @@ export class WorkItemsController {
   ) {}
 
   @Get()
-  findAll(@Query() filters: WorkItemFiltersDto) {
-    return this.workItemsService.findAll(filters);
-  }
+  findAll(
+    @Query() filters: WorkItemFiltersDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const user = request.user;
+
+    const provider = filters.provider ??
+      (user.role?.toLowerCase() === 'admin'
+        ? undefined
+        : user.providers?.[0]);
+
+    if (!provider || !user.providers?.includes(provider)) {
+      throw new ForbiddenException(
+        'You do not have permission to access this provider.',
+      );
+    }
+
+    const { provider: _provider, ...workItemFilters } = filters;
+
+    if (provider === 'jira') {
+      return this.workItemsService.findJiraWorkItems(workItemFilters);
+    }
+
+    if (provider === 'azure-devops') {
+      return this.workItemsService.findAll(workItemFilters);
+    }
+
+    throw new ForbiddenException('Unsupported provider.');
+}
 
   @Post()
   create(@Body() dto: CreateWorkItemDto) {
@@ -49,8 +84,32 @@ export class WorkItemsController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateWorkItemDto,
+    @Req() request: AuthenticatedRequest,
+    @Query('provider') requestedProvider?: string,
   ) {
-    return this.workItemsService.update(id, dto);
+    const user = request.user;
+
+    const provider =
+      requestedProvider ??
+      (user.role?.toLowerCase() === 'admin'
+        ? undefined
+        : user.providers?.[0]);
+
+    if (!provider || !user.providers?.includes(provider)) {
+      throw new ForbiddenException(
+        'You do not have permission to access this provider.',
+      );
+    }
+
+    if (provider === 'jira') {
+      return this.workItemsService.updateJiraWorkItem(id, dto);
+    }
+
+    if (provider === 'azure-devops') {
+      return this.workItemsService.update(id, dto);
+    }
+
+    throw new ForbiddenException('Unsupported provider.');
   }
 
   @Patch(':id/assignment')
@@ -77,10 +136,34 @@ export class WorkItemsController {
     return this.workItemsService.publish(dto);
   }
 
-  @Get('summary')
-  getSummary() {
-    return this.workItemsService.getSummary();
+@Get('summary')
+getSummary(
+  @Query('provider') provider: string,
+  @Req() request: AuthenticatedRequest,
+) {
+  const user = request.user;
+
+  const selectedProvider =
+    provider ??
+    (user.role?.toLowerCase() === 'admin'
+      ? undefined
+      : user.providers?.[0]);
+
+  if (
+    !selectedProvider ||
+    !user.providers?.includes(selectedProvider)
+  ) {
+    throw new ForbiddenException(
+      'You do not have permission to access this provider.',
+    );
   }
+
+  if (selectedProvider === 'jira') {
+    return this.workItemsService.getJiraSummary();
+  }
+
+  return this.workItemsService.getSummary();
+}
 
   @Get(':id')
   findOne(@Param('id') id: string) {
@@ -109,4 +192,5 @@ export class WorkItemsController {
   testSearchUsers(@Query('q') query: string) {
     return this.azureMcpAdapter.searchUsers(query);
   }
+  
 }

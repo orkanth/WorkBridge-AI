@@ -32,11 +32,10 @@
         Jira
       </button>
     </div>
-    
   </section>
 }
 
-   @if (selectedProvider() === 'jira') {
+<!-- @if (selectedProvider() === 'jira') {
   <div class="jira-project-selector">
     <label for="jiraProject">Select Jira Project</label>
 
@@ -52,7 +51,7 @@
       }
     </select>
   </div>
-}
+} -->
 <section class="welcome-row">
   <div>
     <div class="eyebrow">
@@ -77,9 +76,8 @@
     <i class="pi pi-list" aria-hidden="true"></i> Browse work items
   </button>
 </section>
-@if (selectedProvider() === 'azure-devops') {
-  <app-overview-stats [stats]="stats()"></app-overview-stats>
-}
+<app-overview-stats [stats]="stats()"></app-overview-stats>
+
 @if (isChatLoading()) {
   <div class="ai-processing" role="status" aria-live="polite">
     <i class="pi pi-spin pi-spinner"></i>
@@ -821,7 +819,7 @@
   (promptTextChange)="promptText = $event"
   (commandSubmitted)="submitPrompt()"
 ></app-prompt-composer>
-@if (selectedProvider() === 'azure-devops') {
+@if (selectedProvider() === 'azure-devops' || selectedProvider() === 'jira') {
   <section class="recent-section">
     <div class="section-heading">
       <div>

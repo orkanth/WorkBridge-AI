@@ -7,6 +7,7 @@ import {
   inject,
   signal,
   OnInit,
+  OnChanges,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { TreeNode } from 'primeng/api';
@@ -27,10 +28,12 @@ import {
 import { buildWorkItemTree } from '../utils/work-item-tree.util';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { WorkItemsQuery } from '../../../shared/models/work-items-query.model'; 
+import { WorkItemsQuery } from '../../../shared/models/work-items-query.model';
 import { AiWorkItemProposalService } from '../data-access/ai-work-item-proposal.service';
 import type { AiEpicProposal } from '../models/ai-work-item-proposal.model';
 import { PaginatorModule } from 'primeng/paginator';
+import { ApiService } from '../../../core/services/api.service';
+import { firstValueFrom } from 'rxjs';
 @Component({
   selector: 'app-work-items-page',
   standalone: true,
@@ -44,10 +47,11 @@ import { PaginatorModule } from 'primeng/paginator';
   templateUrl: './work-items-page.component.html',
   styleUrl: './work-items-page.component.css',
 })
-export class WorkItemsPageComponent implements OnInit {
+export class WorkItemsPageComponent implements OnInit, OnChanges {
   private readonly workItemStore = inject(WORK_ITEM_STORE);
   private readonly feedback = inject(AppFeedbackService);
   private readonly navigation = inject(WorkspaceNavigationService);
+  private readonly apiService = inject(ApiService);
   // Loading states
   readonly isLoading = signal(true);
   readonly updatingItemId = signal<number | null>(null);
@@ -57,8 +61,7 @@ export class WorkItemsPageComponent implements OnInit {
 
   readonly first = signal(0);
   readonly pageSize = signal(10);
-
-  readonly totalRecords = this.workItemStore.totalRecords;
+ 
 
   readonly sortBy = signal<'id' | 'title' | 'state' | 'priority'>('id');
   readonly sortOrder = signal<'ASC' | 'DESC'>('DESC');
@@ -67,7 +70,31 @@ export class WorkItemsPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly aiProposalService = inject(AiWorkItemProposalService);
+  private readonly currentUser = JSON.parse(
+    sessionStorage.getItem('current_user') ?? '{}',
+  );
+  readonly selectedProvider = signal<'azure-devops' | 'jira'>(
+    this.currentUser.role === 'admin'
+      ? (sessionStorage.getItem('selected_provider') as
+          | 'azure-devops'
+          | 'jira') || 'azure-devops'
+      : (this.currentUser.providers?.[0] ?? 'azure-devops'),
+  );
 
+  readonly jiraItems = signal<WorkItem[]>([]);
+  readonly jiraTotalRecords = signal(0);
+
+  readonly items = computed(() =>
+    this.selectedProvider() === 'jira'
+      ? this.jiraItems()
+      : this.workItemStore.items(),
+  );
+
+  readonly totalRecords = computed(() =>
+    this.selectedProvider() === 'jira'
+      ? this.jiraTotalRecords()
+      : this.workItemStore.totalRecords(),
+  );
   readonly showAiProposalDialog = signal(false);
   readonly aiRequirement = signal('');
   readonly isGeneratingProposal = signal(false);
@@ -86,8 +113,7 @@ export class WorkItemsPageComponent implements OnInit {
         void this.loadWorkItems();
       });
   }
-
-  readonly items = this.workItemStore.items;
+ 
   readonly supportsDemoReset =
     typeof this.workItemStore.resetDemoData === 'function';
   readonly workItemTypes: WorkItemType[] = [
@@ -141,8 +167,12 @@ export class WorkItemsPageComponent implements OnInit {
   deleteAcknowledged = false;
 
   async ngOnInit(): Promise<void> {
-    
     await this.loadWorkItems();
+  }
+
+  ngOnChanges(): void {
+    console.log('[WorkItemTable] Received items:', this.items);
+    console.log('[WorkItemTable] Items count:', this.items.length);
   }
   startCreatePrompt(): void {
     this.navigation.navigateWithPrompt('Create a task for ');
@@ -273,14 +303,28 @@ export class WorkItemsPageComponent implements OnInit {
     };
 
     try {
-      await this.workItemStore.refresh(query);
-    } catch (error) {
-      console.error('Failed to load Azure DevOps work items:', error);
+      if (this.selectedProvider() === 'jira') {
+        const response = await firstValueFrom(
+          this.apiService.getWorkItems(query),
+        );
 
-      this.feedback.show(
-        'Unable to load work items from Azure DevOps.',
-        'error',
-      );
+        this.jiraItems.set(
+          response.items.map((item) => ({
+            ...item,
+            priority: (['Low', 'Medium', 'High'].includes(item.priority)
+              ? item.priority
+              : 'Medium') as WorkItemPriority,
+          })),
+        );
+
+        this.jiraTotalRecords.set(response.total);
+      } else {
+        await this.workItemStore.refresh(query);
+      }
+    } catch (error) {
+      console.error('Failed to load work items:', error);
+
+      this.feedback.show('Unable to load work items.', 'error');
     } finally {
       this.isLoading.set(false);
     }

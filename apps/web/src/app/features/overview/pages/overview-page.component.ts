@@ -13,6 +13,7 @@ import { WorkItemTableComponent } from '../../../shared/components/work-item-tab
 import {
   PromptProposal,
   WorkItem,
+  WorkItemPriority,
 } from '../../../shared/models/work-item.model';
 import { WORK_ITEM_STORE } from '../../work-items/data-access/work-item-store';
 import { OverviewStatsComponent } from '../components/overview-stats/overview-stats.component';
@@ -20,7 +21,7 @@ import { PromptComposerComponent } from '../components/prompt-composer/prompt-co
 import { BoardGenerationService } from '../../generator/data-access/board-generation.service';
 import { GeneratedBoardStore } from '../../work-items/data-access/generated-board.store';
 import { firstValueFrom } from 'rxjs';
-import { ApiService, JiraProject } from '../../../core/services/api.service';
+import { ApiService, JiraProject, WorkItemSummary } from '../../../core/services/api.service';
 
 import { ChatService } from '../data-access/chat.service';
 import { environment } from '../../../../environments/environment';
@@ -67,6 +68,7 @@ export class OverviewPageComponent implements OnInit {
   readonly isChatLoading = signal(false);
   readonly chatError = signal<string | null>(null);
   readonly jiraProjects = signal<JiraProject[]>([]);
+  readonly jiraWorkItems = signal<WorkItem[]>([]);
   readonly selectedJiraProjectKey = signal<string>('');
   private conversationId: string = crypto.randomUUID();
   readonly visibleWorkItemCount = signal(4);
@@ -81,8 +83,23 @@ export class OverviewPageComponent implements OnInit {
     });
   }
 
-  readonly items = this.workItemStore.items;
-  readonly stats = computed(() => this.workItemStore.getCounts());
+  readonly items = computed(() =>
+    this.selectedProvider() === 'jira'
+      ? this.jiraWorkItems()
+      : this.workItemStore.items(),
+  );
+  readonly jiraSummary = signal<WorkItemSummary>({
+    total: 0,
+    active: 0,
+    newItems: 0,
+    completed: 0,
+  });
+
+  readonly stats = computed(() =>
+    this.selectedProvider() === 'jira'
+      ? this.jiraSummary()
+      : this.workItemStore.getCounts(),
+  );
   readonly samplePrompts: string[] = [
     'Create a user story for password reset',
     'Assign task #104 to Alex Morgan',
@@ -101,6 +118,8 @@ export class OverviewPageComponent implements OnInit {
       void this.loadAzureDashboard();
     } else if (this.selectedProvider() === 'jira') {
       void this.loadJiraProjects();
+      void this.loadJiraWorkItems();
+      void this.loadJiraSummary();
     }
   }
 
@@ -149,7 +168,17 @@ export class OverviewPageComponent implements OnInit {
       console.error('Failed to load dashboard summary:', error);
     }
   }
+  private async loadJiraSummary(): Promise<void> {
+    try {
+      const response = await firstValueFrom(
+        this.apiService.getWorkItemSummary(),
+      );
 
+      this.jiraSummary.set(response);
+    } catch (error) {
+      console.error('[Jira] Failed to load dashboard summary:', error);
+    }
+  }
   navigateToWorkItems(): void {
     this.navigation.navigateTo('work-items');
   }
@@ -686,6 +715,7 @@ export class OverviewPageComponent implements OnInit {
     }
 
     this.selectedProvider.set(provider);
+    sessionStorage.setItem('selected_provider', provider);
 
     console.log('[Workspace] Selected provider:', provider);
 
@@ -693,6 +723,40 @@ export class OverviewPageComponent implements OnInit {
       await this.refreshWorkItems();
     } else if (provider === 'jira') {
       await this.loadJiraProjects();
+      await this.loadJiraWorkItems();
+      await this.loadJiraSummary()
+    }
+  }
+  
+
+  private async loadJiraWorkItems(): Promise<void> {
+    try {
+      const response = await firstValueFrom(
+        this.apiService.getWorkItems({
+          page: 1,
+          pageSize: 10,
+          sortBy: 'id',
+          sortOrder: 'DESC',
+        }),
+      );
+
+      const mappedItems: WorkItem[] = response.items.map((item) => ({
+        ...item,
+        priority: (['Low', 'Medium', 'High'].includes(item.priority)
+          ? item.priority
+          : 'Medium') as WorkItemPriority,
+      }));
+
+      console.log('[Jira] API response:', response);
+      console.log('[Jira] Response items:', response.items);
+      this.jiraWorkItems.set(mappedItems);
+
+      console.log('[Jira] Signal items:', this.jiraWorkItems());
+      console.log('[Jira] Display items:', this.items());
+
+      console.log('[Jira] Work items loaded:', mappedItems);
+    } catch (error) {
+      console.error('[Jira] Failed to load work items:', error);
     }
   }
 }

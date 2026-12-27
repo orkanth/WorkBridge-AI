@@ -199,16 +199,16 @@
       <span>Fetching the latest data from Azure DevOps.</span>
     </div>
     <p-treetable
-  *ngIf="!isLoading() && treeNodes().length > 0; else noWorkItems"
-  class="work-items-tree"
-  [value]="treeNodes()"
-  [scrollable]="true"
-  [tableStyle]="{
-    'min-width': '72rem',
-    width: '100%',
-    'table-layout': 'fixed',
-  }"
->
+      *ngIf="!isLoading() && treeNodes().length > 0; else noWorkItems"
+      class="work-items-tree"
+      [value]="treeNodes()"
+      [scrollable]="true"
+      [tableStyle]="{
+        'min-width': '72rem',
+        width: '100%',
+        'table-layout': 'fixed',
+      }"
+    >
       <ng-template #header>
         <tr>
           <th class="tree-id-column" ttSortableColumn="id">
@@ -229,7 +229,9 @@
 
       <ng-template #body let-rowNode let-rowData="rowData">
         <tr [ttRow]="rowNode">
-          <td class="id-cell tree-id-column">#{{ rowData.id }}</td>
+          <td class="id-cell tree-id-column">
+            {{ rowData.key ? '#' + rowData.key : '#' + rowData.id }}
+          </td>
           <td class="tree-work-item-column">
             <div class="tree-work-item-cell">
               <p-treetable-toggler [rowNode]="rowNode"></p-treetable-toggler>
@@ -340,10 +342,12 @@
   </div>
 
   <div class="table-footer">
-     <span>
-    Showing {{ visibleTreeNodeCount() }} items in the hierarchy
-    ({{ matchingItems().length }} matched · {{ totalRecords() }} total)
-  </span> 
+    <span>
+      Showing {{ visibleTreeNodeCount() }} items in the hierarchy ({{
+        matchingItems().length
+      }}
+      matched · {{ totalRecords() }} total)
+    </span>
   </div>
 </section>
 
@@ -464,7 +468,11 @@
         </div>
 
         <div
-          *ngFor="let feature of epic.features; let featureIndex = index;  trackBy: trackByIndex" 
+          *ngFor="
+            let feature of epic.features;
+            let featureIndex = index;
+            trackBy: trackByIndex
+          "
           class="ai-proposal-feature"
         >
           <h4>Review Feature {{ featureIndex + 1 }}</h4>
@@ -498,7 +506,11 @@
           </div>
 
           <div
-            *ngFor="let story of feature.user_stories; let storyIndex = index; trackBy: trackByIndex"
+            *ngFor="
+              let story of feature.user_stories;
+              let storyIndex = index;
+              trackBy: trackByIndex
+            "
             class="ai-proposal-story"
           >
             <h5>Review User Story {{ storyIndex + 1 }}</h5>
@@ -557,7 +569,11 @@
               <h6>Review Tasks</h6>
 
               <div
-                *ngFor="let task of story.tasks; let taskIndex = index;   trackBy: trackByIndex"
+                *ngFor="
+                  let task of story.tasks;
+                  let taskIndex = index;
+                  trackBy: trackByIndex
+                "
                 class="ai-proposal-task"
               >
                 <div class="ai-proposal-field">

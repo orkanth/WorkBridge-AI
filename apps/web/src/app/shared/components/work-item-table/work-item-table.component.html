@@ -16,7 +16,9 @@
       </thead>
       <tbody>
         <tr *ngFor="let item of items">
-          <td class="id-cell">#{{ item.id }}</td>
+          <td class="id-cell">
+            {{ item.key ? '#' + item.key : '#' + item.id }}
+          </td>
           <td>
             <div class="work-item-title">
               <span class="type-icon" [ngClass]="typeClass(item.type)">
@@ -48,16 +50,28 @@
             <div class="assignee">
               <span
                 class="avatar avatar-xs"
-                [ngClass]="item.assignedTo === 'Unassigned' ? 'avatar-unassigned' : 'avatar-blue'"
+                [ngClass]="
+                  item.assignedTo === 'Unassigned'
+                    ? 'avatar-unassigned'
+                    : 'avatar-blue'
+                "
               >
-                {{ item.assignedTo === 'Unassigned' ? '?' : initials(item.assignedTo) }}
+                {{
+                  item.assignedTo === 'Unassigned'
+                    ? '?'
+                    : initials(item.assignedTo)
+                }}
               </span>
               {{ item.assignedTo }}
             </div>
           </td>
           <td>
-            <span class="priority-text" [ngClass]="'priority-' + item.priority.toLowerCase()">
-              <i class="pi pi-flag-fill" aria-hidden="true"></i>{{ item.priority }}
+            <span
+              class="priority-text"
+              [ngClass]="'priority-' + item.priority.toLowerCase()"
+            >
+              <i class="pi pi-flag-fill" aria-hidden="true"></i
+              >{{ item.priority }}
             </span>
           </td>
           <td>
@@ -80,17 +94,17 @@
               >
                 <i class="pi pi-trash" aria-hidden="true"></i>
               </button>
-            <ng-template #recentAction>
-              <button
-                type="button"
-                class="icon-button row-action"
-                title="Edit work item"
-                aria-label="Edit work item {{ item.id }}"
-                (click)="editRequested.emit(item)"
-              >
-                <i class="pi pi-pencil" aria-hidden="true"></i>
-              </button>
-            </ng-template>
+              <ng-template #recentAction>
+                <button
+                  type="button"
+                  class="icon-button row-action"
+                  title="Edit work item"
+                  aria-label="Edit work item {{ item.id }}"
+                  (click)="editRequested.emit(item)"
+                >
+                  <i class="pi pi-pencil" aria-hidden="true"></i>
+                </button>
+              </ng-template>
             </div>
           </td>
         </tr>
@@ -119,7 +133,11 @@
     >
       Open work items <i class="pi pi-arrow-right" aria-hidden="true"></i>
     </button>
-    <button *ngIf="mode === 'full' && showReset" type="button" (click)="resetRequested.emit()">
+    <button
+      *ngIf="mode === 'full' && showReset"
+      type="button"
+      (click)="resetRequested.emit()"
+    >
       <i class="pi pi-refresh" aria-hidden="true"></i> Reset demo data
     </button>
   </div>

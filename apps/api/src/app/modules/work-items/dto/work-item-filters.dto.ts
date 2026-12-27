@@ -68,4 +68,8 @@ export class WorkItemFiltersDto {
   )
   @IsIn(['ASC', 'DESC'])
   sortOrder?: 'ASC' | 'DESC' = 'DESC';
+
+  @IsOptional()
+  @IsString()
+  provider?: string;
 }
